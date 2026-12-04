@@ -7,11 +7,11 @@ This guide is for lab administrators who want DUTs to appear in **libremesh-test
 | Topic | Where it lives |
 |-------|----------------|
 | Labgrid coordinator, exporter, TFTP, Ansible playbooks, per-lab `exporter/` files | [aparcar/openwrt-tests](https://github.com/aparcar/openwrt-tests) (`ansible/playbook_labgrid.yml`, `ansible/files/exporter/<lab>/`) |
-| Global `labnet.yaml` (devices, labs, `developers`, inventory for coordinators) | **openwrt-tests** [`labnet.yaml`](https://github.com/aparcar/openwrt-tests/blob/main/labnet.yaml) |
+| Per-lab `labs/<lab>/lab.yaml` (devices, device_instances, maintainers) | **openwrt-tests** [`labs/`](https://github.com/aparcar/openwrt-tests/tree/main/labs) |
 | FCEFyN host-only roles (Arduino relay, PoE, ZeroTier, etc.) | [fcefyn_testbed_utils](https://github.com/fcefyn-testbed/fcefyn_testbed_utils) (`ansible/playbook_testbed.yml`) |
 | This repo | `targets/*.yaml` only for boards LibreMesh tests run against here |
 
-**libremesh-tests** does not ship `ansible/` or a copy of `labnet.yaml`. Deploy infrastructure from **openwrt-tests** first. The suite reads inventory via `LABNET_PATH`, `OPENWRT_TESTS_DIR`, or a **sibling** `../openwrt-tests/labnet.yaml` (see [README](../README.md) setup).
+**libremesh-tests** does not ship `ansible/` or a copy of the `labs/` inventory. Deploy infrastructure from **openwrt-tests** first. The suite reads inventory via `LABS_DIR`, `OPENWRT_TESTS_DIR`, or a **sibling** `../openwrt-tests/labs/` (see [README](../README.md) setup).
 
 **Switch / VLAN automation:** labs with isolated-per-DUT VLANs (hybrid mode) need [labgrid-switch-abstraction](https://github.com/fcefyn-testbed/labgrid-switch-abstraction) on the lab host. Once the [openwrt-tests `playbook_labgrid.yml`](https://github.com/aparcar/openwrt-tests/blob/main/ansible/playbook_labgrid.yml) is applied, the `switch-vlan` CLI is installed via pipx automatically for all labs (labs that do not configure `switch.conf` simply leave it unused). Switch credentials should live in `/etc/switch.conf` (system-wide, group-readable) so any SSH user can run the command - see [fcefyn_testbed_utils switch-config: Multi-user setup](https://github.com/fcefyn-testbed/fcefyn_testbed_utils/blob/main/docs/configuracion/switch-config.md#multi-user-setup-recommended-for-labs-with-remote-devs). The test suite invokes `switch-vlan` remotely via `LG_PROXY` SSH; developers do not need the package, a `dut-config.yaml`, nor switch credentials locally.
 
@@ -30,7 +30,7 @@ Manual SSH to DUTs on the FCEFyN lab (VLAN binding, aliases) is documented in [f
 
 ### 1. Register in upstream openwrt-tests
 
-Add your lab and devices to [openwrt-tests `labnet.yaml`](https://github.com/aparcar/openwrt-tests/blob/main/labnet.yaml) and open a PR there so the global coordinator and upstream CI can see your DUTs.
+Add your lab (`labs/<lab>/lab.yaml`) to [openwrt-tests](https://github.com/aparcar/openwrt-tests/tree/main/labs) and open a PR there so the global coordinator and upstream CI can see your DUTs.
 
 Follow upstream docs for exporter files and Ansible:
 
@@ -44,7 +44,7 @@ Place names must match the exporter (`labgrid-<lab>-<instance>`).
 
 ### 3. SSH keys for developers
 
-In **openwrt-tests** `labnet.yaml`, under `developers`, add SSH public keys for people who should run tests against your lab (same pattern as upstream coordinator users).
+In **openwrt-tests** (see its README for where developer keys now live), add SSH public keys for people who should run tests against your lab (same pattern as upstream coordinator users).
 
 ### 4. Verify
 
