@@ -3,7 +3,7 @@
 Pytest suite for **LibreMesh** on real hardware (labgrid) and **virtual mesh** (QEMU + vwifi).
 
 Covers LibreMesh single-node validation, multi-node mesh connectivity, and virtual QEMU mesh.
-The shared device/lab inventory (`labnet.yaml`) is maintained upstream in
+The shared device/lab inventory (`labs/<lab>/lab.yaml`) is maintained upstream in
 [aparcar/openwrt-tests](https://github.com/aparcar/openwrt-tests) and is not duplicated here.
 
 ## Requirements
@@ -19,11 +19,12 @@ cd /path/to/libremesh-tests
 uv sync
 ```
 
-**`labnet.yaml` location:** pytest resolves the inventory file in this order:
-`LABNET_PATH` (explicit file path), `OPENWRT_TESTS_DIR/labnet.yaml`, or a **sibling clone**
-`../openwrt-tests/labnet.yaml` (recommended local layout: check out
-[aparcar/openwrt-tests](https://github.com/aparcar/openwrt-tests) next to this repository).
-For CI or ad-hoc use without that layout, set `LABNET_PATH` directly.
+**Lab inventory location:** the shared inventory is `labs/<lab>/lab.yaml` in
+[aparcar/openwrt-tests](https://github.com/aparcar/openwrt-tests) (it replaced the old
+`labnet.yaml`). pytest finds the `labs/` directory in this order:
+`LABS_DIR` (explicit path), `OPENWRT_TESTS_DIR/labs`, or a **sibling clone**
+`../openwrt-tests/labs` (recommended local layout: check out openwrt-tests next to this
+repository). For CI or ad-hoc use without that layout, set `LABS_DIR` directly.
 
 **Dynamic VLAN switching:** Multi-node mesh tests only (`LG_MESH_PLACES` set) run `switch-vlan`
 to move DUTs to mesh VLAN (200) on the **lab host** via SSH (the same host as `LG_PROXY`).
@@ -138,8 +139,8 @@ was no longer necessary.
 
 ### Reused from openwrt-tests
 
-- **`labnet.yaml`** - shared device/lab inventory (resolved from a sibling
-  `../openwrt-tests/` clone or via `LABNET_PATH`).
+- **`labs/<lab>/lab.yaml`** - shared device/lab inventory (resolved from a sibling
+  `../openwrt-tests/` clone, `OPENWRT_TESTS_DIR` or `LABS_DIR`).
 - **Labgrid coordinator and exporter** - each lab runs its own
   `labgrid-coordinator` locally (loopback :20408), deployed by the upstream
   Ansible playbook `playbook_labgrid.yml` in `openwrt-tests`. Paul's VM

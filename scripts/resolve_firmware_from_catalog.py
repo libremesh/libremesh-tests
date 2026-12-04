@@ -8,7 +8,7 @@ Labgrid's stage() creates the symlink in the place folder when booting.
 Usage:
   resolve_firmware_from_catalog.py <device> [catalog_key]
 
-  device      - Device type from labnet (e.g. linksys_e8450)
+  device      - Device type from the lab inventory (e.g. linksys_e8450)
   catalog_key - Optional. Key from catalog (e.g. openwrt-24.10.5). Default: use device default.
 
 Output: prints the absolute path to stdout, or exits non-zero with error on stderr.

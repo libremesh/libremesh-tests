@@ -50,51 +50,61 @@ FIXED_IP_NETWORK = MESH_SSH_IP_NETWORK
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def resolve_labnet_path(repo_root: Path | None = None) -> Path:
-    """Return the path to ``labnet.yaml`` (devices, labs).
+def resolve_labs_dir(repo_root: Path | None = None) -> Path:
+    """Return the ``labs/`` directory of an aparcar/openwrt-tests checkout.
+
+    Each lab lives in ``labs/<lab>/lab.yaml`` (devices, device_instances, ...).
+    Upstream replaced the old monolithic ``labnet.yaml`` with this layout.
 
     Resolution order:
-    1. ``LABNET_PATH`` env var (explicit file path).
-    2. ``OPENWRT_TESTS_DIR/labnet.yaml`` env var (root of an aparcar/openwrt-tests checkout).
-    3. Sibling clone ``<repo_parent>/openwrt-tests/labnet.yaml``.
+    1. ``LABS_DIR`` env var (explicit path to a ``labs/`` directory).
+    2. ``OPENWRT_TESTS_DIR/labs`` (root of an openwrt-tests checkout).
+    3. Sibling clone ``<repo_parent>/openwrt-tests/labs``.
 
     *repo_root* is the libremesh-tests root (contains ``targets/``).
-    The global ``labnet.yaml`` is maintained in
-    https://github.com/aparcar/openwrt-tests and is not duplicated here.
     """
     root = repo_root if repo_root is not None else REPO_ROOT
 
-    explicit = os.environ.get("LABNET_PATH", "").strip()
+    explicit = os.environ.get("LABS_DIR", "").strip()
     if explicit:
         path = Path(os.path.expanduser(explicit)).resolve()
-        if not path.is_file():
+        if not path.is_dir():
             raise FileNotFoundError(
-                f"LABNET_PATH is set but file not found: {path} "
-                "(check LABNET_PATH or unset it)"
+                f"LABS_DIR is set but directory not found: {path} "
+                "(check LABS_DIR or unset it)"
             )
         return path
 
     openwrt_dir = os.environ.get("OPENWRT_TESTS_DIR", "").strip()
     if openwrt_dir:
-        path = Path(os.path.expanduser(openwrt_dir)).resolve() / "labnet.yaml"
-        if not path.is_file():
+        path = Path(os.path.expanduser(openwrt_dir)).resolve() / "labs"
+        if not path.is_dir():
             raise FileNotFoundError(
-                f"OPENWRT_TESTS_DIR is set but labnet.yaml not found at {path}. "
-                "Point OPENWRT_TESTS_DIR at the root of an aparcar/openwrt-tests clone, "
-                "or set LABNET_PATH to the file directly."
+                f"OPENWRT_TESTS_DIR is set but labs/ not found at {path}. "
+                "Point OPENWRT_TESTS_DIR at the root of an aparcar/openwrt-tests "
+                "clone, or set LABS_DIR to the labs/ directory directly."
             )
         return path
 
-    sibling = root.parent / "openwrt-tests" / "labnet.yaml"
-    if sibling.is_file():
+    sibling = root.parent / "openwrt-tests" / "labs"
+    if sibling.is_dir():
         return sibling.resolve()
 
     raise FileNotFoundError(
-        "labnet.yaml not found. Set LABNET_PATH to the file, or:\n"
+        "openwrt-tests labs/ directory not found. Set LABS_DIR, or:\n"
         "  - Clone https://github.com/aparcar/openwrt-tests next to this repo\n"
-        f"    (expected: {root.parent / 'openwrt-tests' / 'labnet.yaml'}), or\n"
+        f"    (expected: {root.parent / 'openwrt-tests' / 'labs'}), or\n"
         "  - Set OPENWRT_TESTS_DIR to the root of that checkout."
     )
+
+
+def load_labs(labs_dir: Path) -> dict[str, dict]:
+    """Load every ``<labs_dir>/<lab>/lab.yaml`` into ``{lab_name: config}``."""
+    labs: dict[str, dict] = {}
+    for lab_yaml in sorted(labs_dir.glob("*/lab.yaml")):
+        with open(lab_yaml) as f:
+            labs[lab_yaml.parent.name] = yaml.safe_load(f) or {}
+    return labs
 
 
 # ---------------------------------------------------------------------------
@@ -599,65 +609,46 @@ def query_node_ip(target, timeout: int = 120, prefer_mesh: bool = False) -> str:
 
 
 # ---------------------------------------------------------------------------
-# labnet.yaml target resolution
+# lab.yaml target resolution
 # ---------------------------------------------------------------------------
 
 
 def resolve_target_yaml(place_name: str, *, repo_root: Path | None = None) -> str:
-    """Resolve the target YAML path for a labgrid place via labnet.yaml.
+    """Resolve the target YAML path for a labgrid place via ``labs/<lab>/lab.yaml``.
 
     The place name format is ``<lab>-<host>-<device_instance>``.  The function
-    looks up the device instance in ``labnet.yaml`` using three strategies:
+    looks up the device instance in the labs' ``lab.yaml`` files using two
+    strategies:
 
-    1. Top-level ``devices`` section (legacy format with device metadata).
-    2. Lab ``device_instances`` mapping (instance → base device).
-    3. Lab ``devices`` list (device name matches target YAML directly).
+    1. Lab ``device_instances`` mapping (instance → base device).
+    2. Lab ``devices`` list (device name matches target YAML directly).
 
     Returns an absolute path string to the target YAML, or raises
     ``FileNotFoundError`` if no match is found.
     """
     repo_root = repo_root or REPO_ROOT
-    labnet_path = resolve_labnet_path(repo_root)
+    labs_dir = resolve_labs_dir(repo_root)
 
     parts = place_name.split("-", 2)
     if len(parts) < 3:
         raise ValueError(f"Cannot parse device instance from place: {place_name}")
     device_instance = parts[2]
 
-    if not labnet_path.exists():
-        raise FileNotFoundError(f"labnet.yaml not found at {labnet_path}")
-
-    with open(labnet_path) as f:
-        labnet = yaml.safe_load(f)
-
-    top_devices = labnet.get("devices", {})
-
-    if device_instance in top_devices:
-        device_config = top_devices[device_instance]
-        target_name = device_config.get("target_file", device_instance)
-        target_file = repo_root / f"targets/{target_name}.yaml"
-        if target_file.exists():
-            return str(target_file)
+    labs = load_labs(labs_dir)
 
     matched_base_device: str | None = None
     matched_lab: str | None = None
-    for lab_name, lab_config in labnet.get("labs", {}).items():
+    for lab_name, lab_config in labs.items():
         device_instances = lab_config.get("device_instances", {})
         for base_device, instances in device_instances.items():
             if device_instance in instances:
                 matched_base_device = base_device
                 matched_lab = lab_name
-                if base_device in top_devices:
-                    device_config = top_devices[base_device]
-                    target_name = device_config.get("target_file", base_device)
-                    target_file = repo_root / f"targets/{target_name}.yaml"
-                    if target_file.exists():
-                        return str(target_file)
-                fallback = repo_root / f"targets/{base_device}.yaml"
-                if fallback.exists():
-                    return str(fallback)
+                target_file = repo_root / f"targets/{base_device}.yaml"
+                if target_file.exists():
+                    return str(target_file)
 
-    for lab_name, lab_config in labnet.get("labs", {}).items():
+    for lab_name, lab_config in labs.items():
         lab_devices = lab_config.get("devices", [])
         if device_instance in lab_devices:
             target_file = repo_root / f"targets/{device_instance}.yaml"
@@ -675,7 +666,7 @@ def resolve_target_yaml(place_name: str, *, repo_root: Path | None = None) -> st
         f"No target YAML found for place {place_name} "
         f"(instance: {device_instance}, "
         f"matched_lab={matched_lab}, base_device={matched_base_device}). "
-        f"repo_root={repo_root}, labnet={labnet_path}, "
+        f"repo_root={repo_root}, labs_dir={labs_dir}, "
         f"available targets: {available}"
     )
 
