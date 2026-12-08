@@ -5,7 +5,7 @@
 # the default for:
 #   - Mesh tests (mesh_boot_node.py sets only LG_IMAGE per node).
 #   - Local single-node runs with a LibreMesh release image.
-#   - openwrt-tests healthcheck (labnet.yaml maps here).
+#   - openwrt-tests healthcheck (lab.yaml maps here).
 #
 # For pi-lime-packages CI (ImageBuilder cannot build initramfs kernels;
 # ships kernel.bin + rootfs.uimage separately) use the dual-TFTP variant:
